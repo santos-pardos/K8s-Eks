@@ -22,6 +22,9 @@ spec:
       restartPolicy: Never
 ```
     Cuándo usarlo: Scripts de migración de bases de datos de una sola vez o tareas de inicialización.
+```
+    kubectl logs job/hola-mundo-job
+```
 
 2. Job con Paralelismo
 
