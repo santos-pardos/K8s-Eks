@@ -60,51 +60,65 @@ Piensa en EFS como un sistema de archivos al que pueden acceder varios nodos. En
 
 1. En la consola de **Amazon EFS**, abre un sistema de archivos regional de la misma VPC que los nodos EKS. En la pestaña **Red**, comprueba que haya un *mount target* disponible en cada zona de disponibilidad donde puedan ejecutarse los pods.
 2. En el grupo de seguridad de los *mount targets*, permite la entrada **NFS, TCP 2049**, desde el grupo de seguridad de los nodos. Si has restringido la salida de los nodos, permite también TCP 2049 hacia el grupo de EFS.
-3. En EKS, comprueba que el complemento **Amazon EFS CSI Driver** está activo. Su rol IAM debe poder crear y eliminar puntos de acceso. AWS proporciona la política `AmazonEFSCSIDriverPolicy`. La cuenta que despliega el YAML necesita permiso en Kubernetes para crear una `StorageClass`.
-4. En [statefulset.yaml](./statefulset.yaml), sustituye `fs-REEMPLAZAR` en **`parameters.fileSystemId`** por el ID que muestra EFS. Por ejemplo, para un DNS con formato `fs-0123456789abcdef0.efs.us-east-1.amazonaws.com`, el valor sería `fs-0123456789abcdef0`. Guarda el cambio antes de aplicar el fichero.
-
-Si ya desplegaste la práctica con EBS, puedes ejecutar esta versión en el mismo namespace. El nuevo StatefulSet se llama `web-efs` y crea sus propios PVC. Los datos de la práctica anterior siguen en sus volúmenes originales.
+3. Comprueba que el EFS CSI Driver está instalado con `kubectl get csidriver efs.csi.aws.com`. Los nodos lo usan para montar EFS con TLS. Esta práctica usa un PV estático, de modo que el controlador no tiene que crear puntos de acceso en AWS. Tu usuario de Kubernetes debe poder crear un PV en el clúster y un PVC en el namespace de la práctica.
+4. Abre [statefulset.yaml](./statefulset.yaml) y sustituye `fs-REEMPLAZAR` en **`spec.csi.volumeHandle`** por el ID de tu EFS. Por ejemplo, si el DNS es `fs-0123456789abcdef0.efs.us-east-1.amazonaws.com`, copia solo `fs-0123456789abcdef0`. Guarda el YAML. El cliente que monta EFS debe poder crear las carpetas de la práctica bajo `/lab-eks-sets` y escribir las páginas.
 
 ### Qué crea el manifiesto
 
 | Recurso o campo | Para qué sirve |
 | --- | --- |
-| `StorageClass/lab-eks-sets-efs` | El controlador `efs.csi.aws.com` usa el modo `efs-ap` para crear un punto de acceso por PVC en el EFS indicado. Cada punto de acceso abre un directorio distinto bajo `/lab-eks-sets`. La opción `tls` cifra el tráfico de montaje. |
-| `Service/web-efs-interna` | `clusterIP: None` crea un servicio *headless*. Su selector `app: web-efs` identifica los pods. Cada réplica recibe un nombre DNS propio dentro del clúster. |
-| `StatefulSet/web-efs` | `replicas: 2` crea dos pods con nombres estables. `serviceName: web-efs-interna` los asocia al dominio DNS del servicio. |
-| `volumeClaimTemplates` | A partir de la plantilla `datos`, Kubernetes crea un PVC por réplica. `ReadWriteMany` permite montar un volumen desde varios nodos. En este ejemplo, cada pod recibe un PVC diferente. |
-| `volumeMounts` | Nginx ve la carpeta de su punto de acceso en `/usr/share/nginx/html`. El `1Gi` del PVC es una capacidad declarativa exigida por Kubernetes. EFS crece con los datos y ese valor no impone una cuota. |
+| `PersistentVolume/pv-lab-eks-sets-efs` | Representa el EFS que ya existe. `volumeHandle` identifica el sistema de archivos. `claimRef` reserva este PV para el PVC del laboratorio. |
+| `PersistentVolumeClaim/pvc-web-efs` | Solicita el PV por su nombre con `volumeName`. `storageClassName: ""` indica que la solicitud usa un volumen sin clase. `ReadWriteMany` permite montar el volumen para lectura y escritura desde varios nodos. |
+| `Service/web-efs-interna` | `clusterIP: None` crea un servicio *headless*. Su selector identifica los Pods, y cada réplica tiene su propio nombre DNS dentro del clúster. |
+| `StatefulSet/web-efs` | Crea dos Pods con nombres estables. Ambos montan el mismo PVC. `subPathExpr` usa el nombre del Pod para elegir la carpeta que Nginx sirve en `/usr/share/nginx/html`. |
 
-| Pod | PVC que conserva | Nombre DNS desde el mismo namespace |
+| Pod | Carpeta dentro de EFS | DNS desde el mismo namespace |
 | --- | --- | --- |
-| `web-efs-0` | `datos-web-efs-0` | `web-efs-0.web-efs-interna` |
-| `web-efs-1` | `datos-web-efs-1` | `web-efs-1.web-efs-interna` |
+| `web-efs-0` | `/lab-eks-sets/web-efs-0` | `web-efs-0.web-efs-interna` |
+| `web-efs-1` | `/lab-eks-sets/web-efs-1` | `web-efs-1.web-efs-interna` |
 
-### Desplegar y comprobar los puntos de acceso
+El valor `1Gi` sirve para enlazar el PV y el PVC en Kubernetes. EFS crece con los datos que guardas. Las dos réplicas pueden tener un fichero llamado `index.html` con contenidos diferentes porque cada una escribe en su carpeta.
+
+<details>
+<summary>Variante para un laboratorio que ya monta EFS por NFS y carece del driver CSI</summary>
+
+Si tus nodos Linux ya montan ese EFS por NFSv4.1 y su política admite conexiones sin TLS, puedes reutilizar ese montaje. **Antes de crear el PV**, sustituye únicamente los bloques `mountOptions` y `csi` de su `spec` por los que aparecen a continuación. Copia el DNS real de tu EFS en `server`. El PVC y el StatefulSet se utilizan tal como están. Si el laboratorio exige cifrado en tránsito, utiliza el manifiesto con CSI y TLS.
+
+```yaml
+  mountOptions:
+    - nfsvers=4.1
+  nfs:
+    server: "fs-REEMPLAZAR.efs.us-east-1.amazonaws.com"
+    path: /
+```
+
+</details>
+
+### Si ya aplicaste el YAML anterior
+
+En un despliegue nuevo, pasa directamente al apartado siguiente. Si ya existe el StatefulSet `web-efs` con `volumeClaimTemplates`, Kubernetes exige recrearlo para cambiar ese campo. La siguiente orden detiene únicamente las réplicas de ese StatefulSet. Con la política predeterminada del manifiesto anterior, sus PVC se conservan.
 
 ```bash
-kubectl get csidriver efs.csi.aws.com
+kubectl -n lab-eks-sets delete statefulset web-efs --cascade=foreground
+```
+
+El nuevo montaje utiliza carpetas distintas de las de los puntos de acceso anteriores. Si quieres reutilizar páginas que ya tenías guardadas, conserva los PVC antiguos y copia su contenido a las carpetas nuevas antes de retirarlos.
+
+### Desplegar y comprobar el enlace
+
+```bash
 kubectl apply -f statefulset.yaml
+kubectl get pv pv-lab-eks-sets-efs
+kubectl -n lab-eks-sets get pvc pvc-web-efs
 kubectl -n lab-eks-sets rollout status statefulset/web-efs --timeout=5m
 kubectl -n lab-eks-sets get pods -l app=web-efs -o wide
-kubectl -n lab-eks-sets get pvc datos-web-efs-0 datos-web-efs-1
 ```
 
-Cuando ambos PVC estén en estado `Bound`, consulta a qué almacenamiento apunta cada uno. Un PVC es la solicitud del pod. El PV es el objeto que enlaza esa solicitud con EFS.
-
-```bash
-for PVC in datos-web-efs-0 datos-web-efs-1; do
-  PV=$(kubectl -n lab-eks-sets get pvc "$PVC" -o jsonpath='{.spec.volumeName}')
-  echo "$PVC → $PV"
-  kubectl get pv "$PV" -o custom-columns='CONTROLADOR:.spec.csi.driver,VOLUMEN_EFS:.spec.csi.volumeHandle'
-done
-```
-
-En ambas filas verás `efs.csi.aws.com` y un identificador con formato `fs-…::fsap-…`. Compara las dos partes. El **`fs-…` coincide** porque ambas réplicas utilizan el mismo EFS. El **`fsap-…` cambia** porque cada una tiene su propio punto de acceso.
+Busca `Bound` en el PV y el PVC. En la columna `VOLUME` del PVC debe aparecer `pv-lab-eks-sets-efs`. Después comprueba que `web-efs-0` y `web-efs-1` muestran `1/1` en `READY`. Son dos comprobaciones distintas. La primera confirma el enlace en Kubernetes y la segunda que los Pods han podido arrancar con el volumen montado.
 
 ### Escribir y leer una página por pod
 
-Cada directorio empieza vacío. Antes de crear su `index.html`, Nginx puede devolver `403 Forbidden` al pedir la raíz. Escribe las páginas y luego solicita las dos desde `web-efs-1` usando el DNS interno.
+En la primera ejecución las carpetas suelen estar vacías. Antes de crear su `index.html`, Nginx puede devolver `403 Forbidden` al pedir la raíz. Escribe las páginas y luego solicita las dos desde `web-efs-1` usando el DNS interno.
 
 ```bash
 kubectl -n lab-eks-sets exec web-efs-0 -- sh -c 'echo "Pagina del equipo azul" > /usr/share/nginx/html/index.html'
@@ -125,37 +139,36 @@ kubectl -n lab-eks-sets wait --for=create pod/web-efs-0 --timeout=2m
 kubectl -n lab-eks-sets wait --for=condition=Ready pod/web-efs-0 --timeout=5m
 
 kubectl -n lab-eks-sets get pod web-efs-0 -o custom-columns=NOMBRE:.metadata.name,UID:.metadata.uid
-kubectl -n lab-eks-sets get pvc datos-web-efs-0
+kubectl -n lab-eks-sets get pvc pvc-web-efs
 kubectl -n lab-eks-sets exec web-efs-1 -- wget -qO- http://web-efs-0.web-efs-interna
 ```
 
-Compara el UID antes y después. El pod nuevo tiene otro UID, recupera el nombre `web-efs-0`, monta el mismo PVC y vuelve a servir la página azul. Si acabas de recrearlo y el DNS todavía devuelve la dirección antigua, repite la última petición unos segundos después.
+Compara el UID antes y después. El pod nuevo tiene otro UID, recupera el nombre `web-efs-0`, monta la misma carpeta del PVC y vuelve a servir la página azul. Si acabas de recrearlo y el DNS todavía devuelve la dirección antigua, repite la última petición unos segundos después.
 
 ## Si el StatefulSet no arranca
 
 ```bash
-kubectl -n lab-eks-sets describe pvc datos-web-efs-0
+kubectl -n lab-eks-sets describe pvc pvc-web-efs
 kubectl -n lab-eks-sets describe pod web-efs-0
 kubectl -n lab-eks-sets get events --sort-by=.metadata.creationTimestamp
 ```
 
 | Síntoma | Qué revisar |
 | --- | --- |
-| `csidriver ... not found` | Comprueba la instalación del complemento Amazon EFS CSI en ese clúster. |
-| PVC en `Pending` con `FailedProvisioning` | Lee el evento del PVC. Un error de sistema de archivos apunta al `fileSystemId` o a la región. Si aparece `AccessDenied`, revisa el rol IAM del controlador y sus permisos sobre los puntos de acceso. |
-| PVC en `Bound` y pod en `ContainerCreating` con `FailedMount` | El volumen ya está asignado. Comprueba el *mount target* de la zona del nodo, el DNS de la VPC y la regla TCP 2049 entre nodos y EFS. |
+| El driver `efs.csi.aws.com` aparece como `NotFound` | El manifiesto usa el CSI de EFS para montar con TLS. Comprueba si el complemento está disponible en ese clúster. |
+| El PVC sigue en `Pending` | Comprueba que el PV existe, que `volumeName` coincide con su nombre y que `claimRef` indica el nombre y namespace exactos del PVC. |
+| PVC en `Bound` y Pod con `FailedMount` | Revisa el ID de EFS, los *mount targets*, el DNS de la VPC y el acceso TCP 2049 desde el grupo de los nodos. |
+| Error al crear el subdirectorio o `Permission denied` al escribir | Revisa los permisos de EFS bajo `/lab-eks-sets`. El cliente de montaje necesita crear las carpetas y Nginx debe poder leer las páginas. |
 
 ## 4. Limpiar la práctica
 
-Estas órdenes eliminan las dos réplicas, el servicio, los PVC de EFS y la StorageClass de este ejercicio. **Ejecuta el borrado de los PVC cuando hayas terminado con sus datos.** La política `Delete` solicita al controlador que elimine los puntos de acceso. De forma predeterminada, el controlador deja sus directorios y ficheros en EFS. Si está configurado con `delete-access-point-root-dir=true`, elimina también esos directorios. El sistema de archivos EFS sigue existiendo.
+Primero retira los Pods. Después elimina el Service, el PVC y el PV específicos del ejercicio. La política `Retain` conserva los ficheros en EFS. Si aplicas de nuevo el manifiesto con el mismo ID, las réplicas podrán recuperar sus páginas.
 
 ```bash
-kubectl -n lab-eks-sets scale statefulset/web-efs --replicas=0
-kubectl -n lab-eks-sets wait --for=delete pod -l app=web-efs --timeout=5m
-kubectl -n lab-eks-sets delete statefulset web-efs
+kubectl -n lab-eks-sets delete statefulset web-efs --cascade=foreground
 kubectl -n lab-eks-sets delete service web-efs-interna
-kubectl -n lab-eks-sets delete pvc datos-web-efs-0 datos-web-efs-1
-kubectl delete storageclass lab-eks-sets-efs
+kubectl -n lab-eks-sets delete pvc pvc-web-efs
+kubectl delete pv pv-lab-eks-sets-efs
 ```
 
 Si hiciste también el ejercicio del agente, elimínalo con `kubectl delete -f daemonset.yaml`.
@@ -166,7 +179,8 @@ Si hiciste también el ejercicio del agente, elimínalo con `kubectl delete -f d
 - [Kubernetes · StatefulSet](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/)
 - [Amazon EKS · Configurar Amazon EFS CSI](https://docs.aws.amazon.com/eks/latest/userguide/efs-csi.html)
 - [Amazon EFS · Grupos de seguridad y puerto NFS](https://docs.aws.amazon.com/efs/latest/ug/network-access.html)
-- [Amazon EFS CSI · Parámetros de aprovisionamiento y limpieza](https://github.com/kubernetes-sigs/aws-efs-csi-driver/blob/master/docs/parameters.md)
+- [Kubernetes · Enlace estático de un PV con un PVC](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#reserving-a-persistentvolume)
+- [Kubernetes · Directorios por Pod con subPathExpr](https://kubernetes.io/docs/concepts/storage/volumes/#using-subpath-with-expanded-environment-variables)
 
 ## Commands
 ```
