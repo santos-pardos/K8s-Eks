@@ -23,7 +23,7 @@ spec:
 ```
     Cuándo usarlo: Scripts de migración de bases de datos de una sola vez o tareas de inicialización.
 ```
-     kubectl logs job/hola-mundo-job
+     kubectl get jobs
 ```
 ```
     kubectl logs job/hola-mundo-job
