@@ -49,6 +49,13 @@ spec:
         command: ["sleep", "10"] # Simula un proceso que tarda 10 segundos
       restartPolicy: OnFailure
 ```
+```
+kubectl get pods -l job-name=trabajo-paralelo --watch
+```
+```
+kubectl apply -f job.yaml
+```
+
     Cuándo usarlo: Procesamiento por lotes (batch processing), como procesar una cola de imágenes o correos donde varias tareas independientes se pueden hacer a la vez.
 
 Ejemplos de CronJob
