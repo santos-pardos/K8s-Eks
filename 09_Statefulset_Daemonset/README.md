@@ -167,3 +167,9 @@ Si hiciste también el ejercicio del agente, elimínalo con `kubectl delete -f d
 - [Amazon EKS · Configurar Amazon EFS CSI](https://docs.aws.amazon.com/eks/latest/userguide/efs-csi.html)
 - [Amazon EFS · Grupos de seguridad y puerto NFS](https://docs.aws.amazon.com/efs/latest/ug/network-access.html)
 - [Amazon EFS CSI · Parámetros de aprovisionamiento y limpieza](https://github.com/kubernetes-sigs/aws-efs-csi-driver/blob/master/docs/parameters.md)
+
+## Commands
+```
+kubectl -n lab-eks-sets exec web-efs-0 -- printenv POD_NAME
+kubectl -n lab-eks-sets exec web-efs-1 -- printenv POD_NAME
+```
