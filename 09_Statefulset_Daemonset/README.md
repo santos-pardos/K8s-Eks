@@ -187,3 +187,26 @@ Si hiciste también el ejercicio del agente, elimínalo con `kubectl delete -f d
 kubectl -n lab-eks-sets exec web-efs-0 -- printenv POD_NAME
 kubectl -n lab-eks-sets exec web-efs-1 -- printenv POD_NAME
 ```
+
+## Hostname
+```
+kubectl -n lab-eks-sets exec web-efs-0 -- hostname -f
+```
+| Parte del nombre | De dónde sale en tu ejemplo |
+|---|---|
+| `web-efs-0` | El StatefulSet se llama `web-efs` y su primera réplica lleva el número `0`. |
+| `web-efs-interna` | Es el nombre del Service *headless* que indicaste en `spec.serviceName`. |
+| `lab-eks-sets` | Es el namespace donde desplegaste el Pod y el Service. |
+| `svc.cluster.local` | Es el sufijo DNS de los servicios en un clúster con el dominio predeterminado. |
+
+## URLs
+```
+kubectl -n lab-eks-sets exec web-efs-1 -- wget -qO- http://web-efs-0.web-efs-interna
+```
+| Parte | Qué hace |
+|---|---|
+| `-n lab-eks-sets` | Indica el *namespace* donde `kubectl` debe buscar el Pod. |
+| `exec web-efs-1` | Ejecuta el comando dentro del contenedor de `web-efs-1`. Este Pod hace de **cliente**. |
+| `--` | Separa las opciones de `kubectl` del comando que se ejecutará dentro del contenedor. |
+| `wget -qO-` | Descarga la página. `-q` silencia los mensajes de progreso y `-O -` envía el contenido a la terminal. La `O` es una **o mayúscula**. |
+| `http://web-efs-0.web-efs-interna` | Es el destino. `web-efs-0` identifica la réplica concreta y `web-efs-interna` es el servicio *headless* que le da ese nombre DNS dentro del clúster. |
