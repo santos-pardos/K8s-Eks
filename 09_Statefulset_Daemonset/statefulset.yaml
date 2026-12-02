@@ -1,17 +1,35 @@
-# Sustituye fs-REEMPLAZAR por el ID de tu sistema de archivos EFS.
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
+# Crea antes el namespace lab-eks-sets y sustituye fs-REEMPLAZAR por el ID de tu EFS.
+apiVersion: v1
+kind: PersistentVolume
 metadata:
-  name: lab-eks-sets-efs
-provisioner: efs.csi.aws.com
-parameters:
-  provisioningMode: efs-ap
-  fileSystemId: "fs-REEMPLAZAR"
-  directoryPerms: "750"
-  basePath: "/lab-eks-sets"
-mountOptions:
-  - tls
-reclaimPolicy: Delete
+  name: pv-lab-eks-sets-efs
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: lab-eks-sets
+    name: pvc-web-efs
+  mountOptions:
+    - tls
+  csi:
+    driver: efs.csi.aws.com
+    volumeHandle: "fs-0e4634211f0c4a43f"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-web-efs
+  namespace: lab-eks-sets
+spec:
+  storageClassName: ""                # Enlace estático, sin clase predeterminada.
+  volumeName: pv-lab-eks-sets-efs
+  accessModes: [ReadWriteMany]
+  resources:
+    requests:
+      storage: 1Gi
 ---
 apiVersion: v1
 kind: Service
@@ -48,6 +66,11 @@ spec:
       containers:
         - name: nginx
           image: nginx:1.28-alpine
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
           ports:
             - name: http
               containerPort: 80
@@ -58,12 +81,9 @@ spec:
           volumeMounts:
             - name: datos
               mountPath: /usr/share/nginx/html
-  volumeClaimTemplates:
-    - metadata:
-        name: datos
-      spec:
-        storageClassName: lab-eks-sets-efs
-        accessModes: ["ReadWriteMany"]
-        resources:
-          requests:
-            storage: 1Gi
+              subPathExpr: "lab-eks-sets/$(POD_NAME)"
+      volumes:
+        - name: datos
+          persistentVolumeClaim:
+            claimName: pvc-web-efs
+
