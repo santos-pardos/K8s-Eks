@@ -130,3 +130,12 @@ pods=$(kubectl get pods --selector=job-name=pi --output=jsonpath='{.items[*].met
 echo $pods
 kubectl logs $pods
 ```
+## Programacion
+| Programación | ¿Cuándo se lanza el Job? |
+|---|---|
+| `* * * * *` | **Cada minuto**. |
+| `*/5 * * * *` | **Cada 5 minutos**. Por ejemplo, a las 10:00, 10:05, 10:10… |
+| `0 * * * *` | **Cada hora en punto**. A las 08:00, 09:00, 10:00… |
+| `0 8 * * *` | **Una vez al día, a las 08:00**. |
+| `* 8 * * *` | **Cada minuto entre las 08:00 y las 08:59**. |
+| `0 15 * * 5` | **Cada viernes a las 15:00**, al empezar tu clase de Cloud y DevOps. |
