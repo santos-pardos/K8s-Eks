@@ -210,3 +210,12 @@ kubectl -n lab-eks-sets exec web-efs-1 -- wget -qO- http://web-efs-0.web-efs-int
 | `--` | Separa las opciones de `kubectl` del comando que se ejecutará dentro del contenedor. |
 | `wget -qO-` | Descarga la página. `-q` silencia los mensajes de progreso y `-O -` envía el contenido a la terminal. La `O` es una **o mayúscula**. |
 | `http://web-efs-0.web-efs-interna` | Es el destino. `web-efs-0` identifica la réplica concreta y `web-efs-interna` es el servicio *headless* que le da ese nombre DNS dentro del clúster. |
+
+## Usos Statefullset
+
+| Ejemplo | ¿Para qué sirve el StatefulSet? |
+|---|---|
+| **Nginx con EFS, como en tu práctica** | `web-efs-0` sirve la página azul y `web-efs-1` sirve la verde. Si borras el Pod azul, su sustituto recupera el nombre `web-efs-0`, monta la misma carpeta y vuelve a servir la página azul. |
+| **PostgreSQL con un primario y una réplica** | Cada instancia tiene un nombre estable y su propio volumen de datos. Si Kubernetes reemplaza un Pod, la instancia puede volver a abrir sus ficheros. La replicación entre ambas la configura PostgreSQL o su operador. |
+| **Apache Kafka** | Cada *broker* guarda mensajes en disco. Si Kubernetes reemplaza `kafka-1`, el nuevo Pod puede volver a montar el volumen de ese broker y recuperar los mensajes que tenía almacenados. |
+| **Servidores de Minecraft** | Imagina dos servidores para clase. `minecraft-0` guarda el mundo del grupo A y `minecraft-1` el del grupo B. Si se recrea uno de los Pods, el grupo puede continuar en su propio mundo. |
