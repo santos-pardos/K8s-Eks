@@ -6,6 +6,11 @@ La **integración continua (CI)** de este ejemplo consiste en construir y public
 
 ## Cuándo se ejecuta y cómo controlarlo
 
+Github link: 
+'''
+https://github.com/santos-pardos/Eks-FrontEnd-cicd
+'''
+
 El archivo [docker-image.yml](.github/workflows/docker-image.yml) define el workflow **Docker Image CICD V3**. Tiene un único trabajo con el identificador `build`, que en GitHub aparece como **Deployment**.
 
 | Acción | Qué ocurre |
